@@ -282,16 +282,9 @@ Preview Cache::makePreview() const {
 void Cache::reserve(int frames) {
 	Expects(!_finished);
 
-	const auto rows = (frames + kPerRow - 1) / kPerRow;
-	if (const auto add = rows - int(_images.size()); add > 0) {
-		_images.resize(rows);
-		for (auto e = end(_images), i = e - add; i != e; ++i) {
-			(*i) = QImage(
-				_size,
-				_size * kPerRow,
-				QImage::Format_ARGB32_Premultiplied);
-		}
-	}
+	// The rows themselves are allocated in add(), when they are needed.
+	// An emoji that is paused or scrolled away may never use most of them.
+	_images.reserve((frames + kPerRow - 1) / kPerRow);
 	_durations.reserve(frames);
 }
 
@@ -500,7 +493,7 @@ void Renderer::frameReady(
 	}
 	if (const auto count = generator->count()) {
 		if (!_cache.frames()) {
-			_cache.reserve(std::max(count, kMaxFrames));
+			_cache.reserve(std::min(count, kMaxFrames));
 		}
 	}
 	const auto current = _cache.currentFrame();
