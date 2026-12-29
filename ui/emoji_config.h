@@ -163,6 +163,10 @@ public:
 
 	int id() const;
 	bool ensureLoaded();
+
+	// Loads only the sheet that holds this emoji.
+	bool ensureLoaded(EmojiPtr emoji);
+
 	void clear();
 
 	void draw(QPainter &p, EmojiPtr emoji, int size, int x, int y) const;

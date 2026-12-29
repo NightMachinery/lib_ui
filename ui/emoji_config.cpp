@@ -88,7 +88,6 @@ auto Updates = rpl::event_stream<>();
 #ifdef Q_OS_MACOS
 auto TouchbarSize = -1;
 auto TouchbarInstance = std::unique_ptr<Instance>();
-auto TouchbarEmoji = (Instance*)nullptr;
 #endif
 
 auto MainEmojiMap = std::map<int, QPixmap>();
@@ -318,23 +317,36 @@ QImage LoadFromFile(int id, int size, int index) {
 	return result;
 }
 
+QImage LoadSprite(int id, int index) {
+	Expects(IsValidSetId(id));
+	Expects(index >= 0 && index < SpritesCount);
+
+	const auto folder = (id != 0)
+		? internal::SetDataPath(id) + '/'
+		: QStringLiteral(":/gui/emoji/");
+	const auto path = folder
+		+ "emoji_"
+		+ QString::number(index + 1)
+		+ ".webp";
+	return QImage(path, "WEBP").convertToFormat(
+		QImage::Format_ARGB32_Premultiplied);
+}
+
+QSize SpriteSize(int index) {
+	return QSize(
+		kImagesPerRow * kUniversalSize,
+		RowsCount(index) * kUniversalSize);
+}
+
 std::vector<QImage> LoadSprites(int id) {
 	Expects(IsValidSetId(id));
 	Expects(SpritesCount > 0);
 
-	auto result = std::vector<QImage>();
-	const auto folder = (id != 0)
-		? internal::SetDataPath(id) + '/'
-		: QStringLiteral(":/gui/emoji/");
-	const auto base = folder + "emoji_";
 	return ranges::views::ints(
 		0,
 		SpritesCount
 	) | ranges::views::transform([&](int index) {
-		return base + QString::number(index + 1) + ".webp";
-	}) | ranges::views::transform([](const QString &path) {
-		return QImage(path, "WEBP").convertToFormat(
-			QImage::Format_ARGB32_Premultiplied);
+		return LoadSprite(id, index);
 	}) | ranges::to_vector;
 }
 
@@ -350,11 +362,7 @@ std::vector<QImage> LoadAndValidateSprites(int id) {
 	const auto sizes = ranges::views::ints(
 		0,
 		SpritesCount
-	) | ranges::views::transform([](int index) {
-		return QSize(
-			kImagesPerRow * kUniversalSize,
-			RowsCount(index) * kUniversalSize);
-	});
+	) | ranges::views::transform(SpriteSize);
 	const auto good = ranges::views::zip_with(
 		[](const QImage &data, QSize size) { return data.size() == size; },
 		result,
@@ -415,11 +423,35 @@ int UniversalImages::id() const {
 bool UniversalImages::ensureLoaded() {
 	Expects(SpritesCount > 0);
 
-	if (!_sprites.empty()) {
+	if (!_sprites.empty()
+		&& !ranges::contains(_sprites, true, &QImage::isNull)) {
 		return true;
 	}
 	_sprites = LoadAndValidateSprites(_id);
 	return !_sprites.empty();
+}
+
+bool UniversalImages::ensureLoaded(EmojiPtr emoji) {
+	Expects(SpritesCount > 0);
+
+	const auto index = emoji->sprite();
+	if (index < 0 || index >= SpritesCount) {
+		return false;
+	} else if (_sprites.empty()) {
+		if (ValidateConfig(_id) != ConfigResult::Good) {
+			return false;
+		}
+		_sprites.resize(SpritesCount);
+	}
+	auto &sprite = _sprites[index];
+	if (sprite.isNull()) {
+		auto loaded = LoadSprite(_id, index);
+		if (loaded.size() != SpriteSize(index)) {
+			return false;
+		}
+		sprite = std::move(loaded);
+	}
+	return true;
 }
 
 void UniversalImages::clear() {
@@ -517,12 +549,10 @@ void Init() {
 
 #ifdef Q_OS_MACOS
 	if (style::Scale() != kScaleForTouchBar) {
+		// The instance is created when the Touch Bar first draws an emoji.
+		// Most Macs have no Touch Bar and its sheets take about 80 MB.
 		TouchbarSize = int(style::ConvertScale(18 * 4 / 3.,
 			kScaleForTouchBar * style::DevicePixelRatio()));
-		TouchbarInstance = std::make_unique<Instance>(TouchbarSize);
-		TouchbarEmoji = TouchbarInstance.get();
-	} else {
-		TouchbarEmoji = InstanceLarge.get();
 	}
 #endif
 }
@@ -535,7 +565,6 @@ void Clear() {
 	InstanceLarge = nullptr;
 #ifdef Q_OS_MACOS
 	TouchbarInstance = nullptr;
-	TouchbarEmoji = nullptr;
 #endif
 }
 
@@ -549,8 +578,15 @@ void ClearIrrelevantCache() {
 		const auto good1 = CacheFileNameMask(SizeNormal);
 		const auto good2 = CacheFileNameMask(SizeLarge);
 		const auto good3full = CurrentSettingPath();
+#ifdef Q_OS_MACOS
+		const auto good4 = CacheFileNameMask(TouchbarSize);
+#else // Q_OS_MACOS
+		const auto good4 = good1;
+#endif // Q_OS_MACOS
 		for (const auto &name : list) {
-			if (!name.startsWith(good1) && !name.startsWith(good2)) {
+			if (!name.startsWith(good1)
+				&& !name.startsWith(good2)
+				&& !name.startsWith(good4)) {
 				const auto full = folder + '/' + name;
 				if (full != good3full) {
 					QFile(full).remove();
@@ -796,19 +832,17 @@ const QPixmap &SinglePixmap(EmojiPtr emoji, int fontHeight) {
 }
 
 void Draw(QPainter &p, EmojiPtr emoji, int size, int x, int y) {
-#ifdef Q_OS_MACOS
-	const auto s = (style::Scale() == kScaleForTouchBar)
-		? SizeLarge
-		: TouchbarSize;
-	if (size == s) {
-		TouchbarEmoji->draw(p, emoji, x, y);
-		return;
-	}
-#endif
 	if (size == SizeNormal) {
 		InstanceNormal->draw(p, emoji, x, y);
 	} else if (size == SizeLarge) {
 		InstanceLarge->draw(p, emoji, x, y);
+#ifdef Q_OS_MACOS
+	} else if (size == TouchbarSize) {
+		if (!TouchbarInstance) {
+			TouchbarInstance = std::make_unique<Instance>(size);
+		}
+		TouchbarInstance->draw(p, emoji, x, y);
+#endif // Q_OS_MACOS
 	} else {
 		Unexpected("Size in Ui::Emoji::Draw.");
 	}
