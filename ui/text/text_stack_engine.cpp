@@ -7,6 +7,7 @@
 #include "ui/text/text_stack_engine.h"
 
 #include "ui/text/text_block.h"
+#include "ui/text/text_shape_cache.h"
 #include "styles/style_basic.h"
 
 namespace Ui::Text {
@@ -223,7 +224,7 @@ std::vector<Block>::const_iterator StackEngine::shapeGetBlock(int item) {
 	const auto blockIt = adjustBlock(_offset + si.position);
 	const auto block = blockIt->get();
 	updateFont(block);
-	_engine.shape(item);
+	ShapeItem(_engine, item);
 	if (si.analysis.flags == QScriptAnalysis::Object) {
 		si.width = block->objectWidth();
 	}

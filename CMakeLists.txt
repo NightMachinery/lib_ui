@@ -200,6 +200,8 @@ PRIVATE
     ui/text/text_isolated_emoji.h
     ui/text/text_renderer.cpp
     ui/text/text_renderer.h
+    ui/text/text_shape_cache.cpp
+    ui/text/text_shape_cache.h
     ui/text/text_shaper.h
     ui/text/text_shaper_pango.cpp
     ui/text/text_shaper_qt.cpp
@@ -368,6 +370,8 @@ endif()
 if (DESKTOP_APP_USE_PANGO)
     remove_target_sources(lib_ui ${src_loc}
         ui/text/text_bidi_algorithm.h
+        ui/text/text_shape_cache.cpp
+        ui/text/text_shape_cache.h
         ui/text/text_shaper_qt.cpp
         ui/text/text_stack_engine.cpp
         ui/text/text_stack_engine.h
