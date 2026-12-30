@@ -59,8 +59,10 @@ public:
 	bool generating() const;
 #endif // Q_OS_MACOS
 	void draw(QPainter &p, EmojiPtr emoji, int x, int y);
+	int64 releaseSheets();
 
 private:
+	bool ensureSheet(int index);
 	void readCache();
 	void generateCache();
 	void checkUniversalImages();
@@ -568,6 +570,21 @@ void Clear() {
 #endif
 }
 
+int64 ReleaseSheets() {
+	auto result = int64();
+	const auto release = [&](const std::unique_ptr<Instance> &instance) {
+		if (instance) {
+			result += instance->releaseSheets();
+		}
+	};
+	release(InstanceNormal);
+	release(InstanceLarge);
+#ifdef Q_OS_MACOS
+	release(TouchbarInstance);
+#endif // Q_OS_MACOS
+	return result;
+}
+
 void ClearIrrelevantCache() {
 	Expects(SizeNormal > 0);
 	Expects(SizeLarge > 0);
@@ -878,6 +895,9 @@ void Instance::draw(QPainter &p, EmojiPtr emoji, int x, int y) {
 		generateCache();
 	}
 	const auto sprite = emoji->sprite();
+	if (sprite < _sprites.size() && !ensureSheet(sprite) && _unsupported) {
+		return;
+	}
 	if (sprite >= _sprites.size()) {
 		Assert(Universal != nullptr);
 		Universal->draw(p, emoji, _size, x, y);
@@ -887,6 +907,35 @@ void Instance::draw(QPainter &p, EmojiPtr emoji, int x, int y) {
 		QPoint(x, y),
 		_sprites[sprite],
 		QRect(emoji->column() * _size, emoji->row() * _size, _size, _size));
+}
+
+int64 Instance::releaseSheets() {
+	if (!Universal || !cached()) {
+		return 0;
+	}
+	// The vector keeps its size, so the instance still counts as cached.
+	auto result = int64();
+	for (auto &sheet : _sprites) {
+		result += int64(sheet.width()) * sheet.height() * 4;
+		sheet = QPixmap();
+	}
+	return result;
+}
+
+bool Instance::ensureSheet(int index) {
+	if (!_sprites[index].isNull()) {
+		return true;
+	}
+	auto image = LoadFromFile(_id, _size, index);
+	if (image.isNull()) {
+		// The cache file is gone, build all of them again.
+		_sprites.clear();
+		generateCache();
+		return false;
+	}
+	_sprites[index] = PixmapFromImage(std::move(image));
+	_sprites[index].setDevicePixelRatio(style::DevicePixelRatio());
+	return true;
 }
 
 void Instance::readCache() {

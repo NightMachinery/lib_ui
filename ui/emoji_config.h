@@ -30,6 +30,10 @@ void Clear();
 
 void ClearIrrelevantCache();
 
+// Frees the prepared emoji sheets and returns how many bytes they took.
+// A sheet is read back from its cache file when an emoji on it is drawn.
+int64 ReleaseSheets();
+
 // Thread safe, callback is called on main thread.
 void SwitchToSet(int id, Fn<void(bool)> callback);
 
