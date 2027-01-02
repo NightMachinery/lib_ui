@@ -4,6 +4,7 @@
 // For license and copyright information please follow this link:
 // https://github.com/desktop-app/legal/blob/master/LEGAL
 //
+#include "ui/text/text_plain_emoji.h"
 #include "ui/text/text_block_parser.h"
 
 #include "base/platform/base_platform_info.h"
@@ -389,7 +390,11 @@ bool BlockParser::checkEntities() {
 
 	using Type = StartedEntity::Type;
 
-	if (entityType == EntityType::CustomEmoji) {
+	if (entityType == EntityType::CustomEmoji
+		&& PlainCustomEmoji(_waitingEntity->data())
+		&& Emoji::Find(entityBegin, entityEnd)) {
+		// The text below the entity is the usual emoji it stands for.
+	} else if (entityType == EntityType::CustomEmoji) {
 		createBlock();
 		_customEmojiData = _waitingEntity->data();
 		_startedEntities[entityEnd].emplace_back(0, Type::CustomEmoji);

@@ -7,6 +7,7 @@
 #include "ui/text/text.h"
 
 #include "ui/effects/spoiler_mess.h"
+#include "ui/text/text_plain_emoji.h"
 #include "ui/text/text_block_parser.h"
 #include "ui/text/text_extended_data.h"
 #include "ui/text/text_isolated_emoji.h"
@@ -23,6 +24,7 @@
 #include <QtGui/QGuiApplication>
 
 #include <algorithm>
+#include <atomic>
 
 namespace Ui {
 
@@ -33,6 +35,8 @@ const QString kQBullet = QString::fromUtf8("\xE2\x80\xA2");
 
 namespace Ui::Text {
 namespace {
+
+std::atomic<bool> PlainCustomEmojiFlag = false;
 
 constexpr auto kDefaultSpoilerCacheCapacity = 24;
 
@@ -2421,6 +2425,19 @@ bool IsLinkEnd(QChar ch) {
 bool IsNewline(QChar ch) {
 	return (ch == QChar::LineFeed)
 		|| (ch.unicode() == 156);
+}
+
+void SetPlainCustomEmoji(bool plain) {
+	PlainCustomEmojiFlag = plain;
+}
+
+bool PlainCustomEmoji(QStringView entityData) {
+	// A custom emoji is named by its numeric id, an icon of the app is not.
+	return PlainCustomEmojiFlag
+		&& !entityData.isEmpty()
+		&& ranges::all_of(entityData, [](QChar ch) {
+			return ch.isDigit();
+		});
 }
 
 bool IsSpace(QChar ch) {
